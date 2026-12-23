@@ -9,6 +9,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Kairos 2027" />
   <meta name="application-name" content="Kairos Church 2027" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
   <title>Kairos Church 2027 — From Followers to Disciples</title>
   <!-- Tailwind CSS untuk tata letak responsif -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -916,6 +919,8 @@
       }
 
       function buildPwaManifestObject(icon192, icon512) {
+        const src192 = icon192 || "./icon-192.png";
+        const src512 = icon512 || "./icon-512.png";
         return {
           name: "Kairos Church 2027 — From Followers to Disciples",
           short_name: "Kairos 2027",
@@ -928,17 +933,38 @@
           theme_color: "#022c22",
           lang: "id",
           icons: [
-            { src: icon192 || "./icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
-            { src: icon512 || "./icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
+            { src: src192, sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: src192, sizes: "192x192", type: "image/png", purpose: "maskable" },
+            { src: src512, sizes: "512x512", type: "image/png", purpose: "any" },
+            { src: src512, sizes: "512x512", type: "image/png", purpose: "maskable" },
           ],
         };
+      }
+
+      function downloadKairosAppIconPng(size, filename) {
+        try {
+          const dataUrl = generateKairosAppIconDataUrl(size);
+          if (!dataUrl) {
+            showToast("Gagal membuat file ikon aplikasi.", "error");
+            return;
+          }
+          const a = document.createElement("a");
+          a.href = dataUrl;
+          a.download = filename || ("icon-" + size + ".png");
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          showToast("Ikon " + a.download + " berhasil diunduh!", "success");
+        } catch (_) {
+          showToast("Gagal mengunduh ikon aplikasi.", "error");
+        }
       }
 
       function buildPwaServiceWorkerString() {
         return [
           "/* Service Worker PWA — Kairos Church 2027 */",
-          "const CACHE_NAME = 'kairos-church-2027-v1';",
-          "const CORE_ASSETS = ['./', './index.html', './manifest.json'];",
+          "const CACHE_NAME = 'kairos-church-2027-v2';",
+          "const CORE_ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];",
           "",
           "self.addEventListener('install', function (event) {",
           "  event.waitUntil(",
@@ -989,38 +1015,23 @@
             window.navigator.standalone === true;
           state.pwaInstalled = Boolean(isStandalone);
 
-          // Buat ikon 192px & 512px secara dinamis untuk favicon, Apple Touch Icon, dan Manifest
-          const icon192 = generateKairosAppIconDataUrl(192);
-          const icon512 = generateKairosAppIconDataUrl(512);
-
-          if (icon192) {
-            let fav = document.querySelector('link[rel="icon"]');
-            if (!fav) {
-              fav = document.createElement("link");
-              fav.rel = "icon";
-              fav.type = "image/png";
-              document.head.appendChild(fav);
+          // Hanya gunakan fallback ikon & manifest dinamis bila dibuka lokal (bukan HTTPS/GitHub Pages)
+          const isHostedHttps = window.location.protocol === "https:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+          if (!isHostedHttps) {
+            const icon192 = generateKairosAppIconDataUrl(192);
+            const icon512 = generateKairosAppIconDataUrl(512);
+            if (icon192) {
+              const fav = document.querySelector('link[rel="icon"]');
+              if (fav) fav.href = icon192;
+              const appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+              if (appleIcon) appleIcon.href = icon192;
             }
-            fav.href = icon192;
-
-            let appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
-            if (!appleIcon) {
-              appleIcon = document.createElement("link");
-              appleIcon.rel = "apple-touch-icon";
-              document.head.appendChild(appleIcon);
+            const manifestLink = document.querySelector('link[rel="manifest"]');
+            if (manifestLink) {
+              const manifestObj = buildPwaManifestObject(icon192, icon512);
+              const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+              manifestLink.href = URL.createObjectURL(manifestBlob);
             }
-            appleIcon.href = icon192;
-          }
-
-          // Suntikkan manifest PWA dinamis bila belum ada tag manifest statis
-          if (!document.querySelector('link[rel="manifest"]')) {
-            const manifestObj = buildPwaManifestObject(icon192, icon512);
-            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
-            const manifestUrl = URL.createObjectURL(manifestBlob);
-            const link = document.createElement("link");
-            link.rel = "manifest";
-            link.href = manifestUrl;
-            document.head.appendChild(link);
           }
 
           // Tangkap event instalasi bawaan browser (Android Chrome / Desktop Chrome & Edge)
@@ -1039,7 +1050,7 @@
           });
 
           // Daftarkan Service Worker bila dijalankan melalui HTTPS / localhost
-          if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) {
+          if ("serviceWorker" in navigator && isHostedHttps) {
             navigator.serviceWorker.register("./sw.js").then(function () {
               state.pwaSwRegistered = true;
             }).catch(function () {
@@ -1122,11 +1133,13 @@
               '</div>' +
 
               '<div class="p-4 rounded-xl bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 space-y-2.5">' +
-                '<div class="font-extrabold text-stone-800 dark:text-stone-200"><i class="fa-solid fa-server mr-1.5 text-amber-700"></i>Paket Hosting PWA Resmi (Netlify / Vercel / GitHub Pages / cPanel)</div>' +
-                '<p class="text-stone-600 dark:text-stone-400 leading-relaxed">Agar tombol <strong>Install Otomatis</strong> dan <strong>Mode Offline</strong> aktif 100% di semua HP jemaat, simpan kedua file pendamping berikut di folder yang sama dengan <code>index.html</code> pada hosting gereja:</p>' +
+                '<div class="font-extrabold text-stone-800 dark:text-stone-200"><i class="fa-solid fa-server mr-1.5 text-amber-700"></i>Paket Hosting PWA Resmi (GitHub Pages / Netlify / Vercel / cPanel)</div>' +
+                '<p class="text-stone-600 dark:text-stone-400 leading-relaxed">Agar <strong>Ikon Aplikasi tampil di HP</strong> serta fitur <strong>Install Otomatis &amp; Offline</strong> aktif 100%, unggah keempat file pendamping berikut ke folder yang sama dengan <code>index.html</code>:</p>' +
                 '<div class="flex flex-wrap gap-2">' +
-                  '<button type="button" id="download-pwa-manifest-btn" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold"><i class="fa-solid fa-file-code mr-1.5"></i>Unduh manifest.json</button>' +
-                  '<button type="button" id="download-pwa-sw-btn" class="px-3.5 py-2 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold"><i class="fa-solid fa-gears mr-1.5"></i>Unduh sw.js (Offline)</button>' +
+                  '<button type="button" id="download-pwa-manifest-btn" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold"><i class="fa-solid fa-file-code mr-1.5"></i>1. Unduh manifest.json</button>' +
+                  '<button type="button" id="download-pwa-sw-btn" class="px-3.5 py-2 rounded-xl bg-sky-800 hover:bg-sky-700 text-white font-bold"><i class="fa-solid fa-gears mr-1.5"></i>2. Unduh sw.js</button>' +
+                  '<button type="button" id="download-pwa-icon192-btn" class="px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white font-bold"><i class="fa-solid fa-image mr-1.5"></i>3. Unduh icon-192.png</button>' +
+                  '<button type="button" id="download-pwa-icon512-btn" class="px-3.5 py-2 rounded-xl bg-amber-800 hover:bg-amber-700 text-white font-bold"><i class="fa-solid fa-image mr-1.5"></i>4. Unduh icon-512.png</button>' +
                 '</div>' +
               '</div>' +
 
@@ -7297,6 +7310,8 @@
         const nativeInstallBtn = document.getElementById("trigger-native-install-btn");
         const dlManifestBtn = document.getElementById("download-pwa-manifest-btn");
         const dlSwBtn = document.getElementById("download-pwa-sw-btn");
+        const dlIcon192Btn = document.getElementById("download-pwa-icon192-btn");
+        const dlIcon512Btn = document.getElementById("download-pwa-icon512-btn");
         if (openInstallBtn) {
           openInstallBtn.addEventListener("click", function () {
             if (state.pwaDeferredPrompt) {
@@ -7305,6 +7320,30 @@
               state.installModalOpen = true;
               renderApp();
             }
+          });
+        }
+        if (closeInstallBtn) closeInstallBtn.addEventListener("click", function () { state.installModalOpen = false; renderApp(); });
+        if (closeInstallBtn2) closeInstallBtn2.addEventListener("click", function () { state.installModalOpen = false; renderApp(); });
+        if (nativeInstallBtn) nativeInstallBtn.addEventListener("click", function () { triggerNativePwaInstall(); });
+        if (dlManifestBtn) {
+          dlManifestBtn.addEventListener("click", function () {
+            const manifestJson = JSON.stringify(buildPwaManifestObject("./icon-192.png", "./icon-512.png"), null, 2);
+            downloadFile("manifest.json", manifestJson, "application/manifest+json;charset=utf-8");
+          });
+        }
+        if (dlSwBtn) {
+          dlSwBtn.addEventListener("click", function () {
+            downloadFile("sw.js", buildPwaServiceWorkerString(), "application/javascript;charset=utf-8");
+          });
+        }
+        if (dlIcon192Btn) {
+          dlIcon192Btn.addEventListener("click", function () {
+            downloadKairosAppIconPng(192, "icon-192.png");
+          });
+        }
+        if (dlIcon512Btn) {
+          dlIcon512Btn.addEventListener("click", function () {
+            downloadKairosAppIconPng(512, "icon-512.png");
           });
         }
         if (closeInstallBtn) closeInstallBtn.addEventListener("click", function () { state.installModalOpen = false; renderApp(); });
